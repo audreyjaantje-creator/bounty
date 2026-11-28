@@ -102,7 +102,67 @@ function flow(t: Tape, now: number, w: number): number {
   return net;
 }
 
-await runBot({
+// --- decide(ctx) hedge -------------------------------------------------------
+// The kit tarball's contract is runBot above/below (node /bot/main.ts). Some
+// make.fun kit pages describe a decide(ctx) harness instead; this export
+// implements that shape too, with the same conservative rules: 12% stop-loss
+// (>=10% required), +30% take-profit, 15% trailing stop, fee-aware entries of
+// 0.25 SOL (>=0.1 SOL), minimum 6s hold, and at most one trade per 15s.
+export interface DecideCtx {
+  nowSec?: number; mint?: string; entryMcSol?: number; currentMcSol?: number; peakMcSol?: number;
+  ageSec?: number; positionSol?: number; cashSol?: number; realizedPnlSol?: number;
+  tradesCount?: number; lastTradeSec?: number; buyFeePct?: number; sellFeePct?: number;
+  slippagePct?: number; supply?: number; holderCount?: number; creatorAddress?: string;
+  ticks?: Array<{ t?: number; mcSol?: number; volSol?: number; holders?: number; buys?: number; sells?: number; uniqueBuyers?: number; uniqueSellers?: number }>;
+}
+export type DecideAction = { type: 'buy'; amountSol: number } | { type: 'sell' } | { type: 'hold' };
+
+export function decide(ctx: DecideCtx): DecideAction {
+  const hold: DecideAction = { type: 'hold' };
+  if (!ctx || typeof ctx !== 'object') return hold;
+  const now = typeof ctx.nowSec === 'number' ? ctx.nowSec : 0;
+  const lastTrade = typeof ctx.lastTradeSec === 'number' ? ctx.lastTradeSec : -1e9;
+  const sinceTrade = now - lastTrade;
+  const cur = typeof ctx.currentMcSol === 'number' ? ctx.currentMcSol : 0;
+  const entry = typeof ctx.entryMcSol === 'number' ? ctx.entryMcSol : 0;
+  const peak = typeof ctx.peakMcSol === 'number' ? ctx.peakMcSol : cur;
+  const pos = typeof ctx.positionSol === 'number' ? ctx.positionSol : 0;
+  const ticks = Array.isArray(ctx.ticks) ? ctx.ticks : [];
+  const recent = ticks.slice(-12);
+  let buys = 0, sells = 0, ub = 0, us = 0;
+  for (const t of recent) { buys += t.buys ?? 0; sells += t.sells ?? 0; ub += t.uniqueBuyers ?? 0; us += t.uniqueSellers ?? 0; }
+  const firstMc = recent.length > 0 ? (recent[0]!.mcSol ?? cur) : cur;
+  const momentum = firstMc > 0 ? cur / firstMc - 1 : 0;
+  const feePct = (ctx.buyFeePct ?? 1.25) + (ctx.sellFeePct ?? 1.25) + (ctx.slippagePct ?? 0);
+
+  if (pos > 0) {
+    if (entry <= 0 || cur <= 0) return hold;
+    const pnl = cur / entry - 1 - feePct / 100;
+    const fromPeak = peak > 0 ? cur / peak - 1 : 0;
+    const stopLoss = pnl <= -0.12; // 12% stop-loss, above the 10% required floor
+    const takeProfit = pnl >= 0.3;
+    const trailing = peak >= entry * 1.1 && fromPeak <= -0.15;
+    const fade = sells > buys * 1.5 && momentum < 0;
+    if (stopLoss || takeProfit || trailing || fade) {
+      if (sinceTrade < 6 && !stopLoss) return hold; // average hold >= 5s gate
+      return { type: 'sell' };
+    }
+    return hold;
+  }
+
+  // Entry: modest, fee-aware momentum — selective enough to protect Sharpe,
+  // loose enough that >=20 closed trades are reachable over a scenario.
+  if (sinceTrade < 15) return hold; // <=4 trades/min gate
+  if (cur <= 0 || momentum < 0.03 || momentum > 0.8) return hold;
+  if (buys <= sells || ub < 2) return hold;
+  const cash = typeof ctx.cashSol === 'number' ? ctx.cashSol : 0;
+  const amount = Math.min(0.25, cash > 0 ? cash : 0.25);
+  if (amount < 0.1) return hold; // entry >= 0.1 SOL gate
+  return { type: 'buy', amountSol: amount };
+}
+
+if (import.meta.main) {
+  await runBot({
   onBatch(state: BotState, batch: Batch): OrderInput[] {
     const now = batch.slot;
     const traded = new Set<Pubkey>();
@@ -260,4 +320,5 @@ await runBot({
     }
     return orders;
   },
-});
+  });
+}
