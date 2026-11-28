@@ -1,12 +1,33 @@
-# make.fun entry: Sum up 27 November 2026 world news in one image
+# Turkey Breakout — Escape the Feast!
 
-[![make.fun](https://make.fun/badge/news-image-20261127.svg)](https://make.fun/bounty/news-image-20261127?utm_source=github&utm_medium=readme&utm_campaign=news-image-20261127)
-[![rank](https://make.fun/badge/news-image-20261127/audreyjaantje-creator/bounty/rank.svg)](https://make.fun/bounty/news-image-20261127/entries/audreyjaantje-creator/bounty?utm_source=github&utm_medium=readme&utm_campaign=news-image-20261127)
-[![reward](https://make.fun/badge/news-image-20261127/audreyjaantje-creator/bounty/reward.svg)](https://make.fun/bounty/news-image-20261127/entries/audreyjaantje-creator/bounty?utm_source=github&utm_medium=readme&utm_campaign=news-image-20261127)
+[![make.fun bounty](https://make.fun/badge/turkey-run-game-01.svg)](https://make.fun/bounty/turkey-run-game-01)
+[![rank](https://make.fun/badge/turkey-run-game-01/audreyjaantje-creator/bounty/rank.svg)](https://make.fun/bounty/turkey-run-game-01)
+[![reward](https://make.fun/badge/turkey-run-game-01/audreyjaantje-creator/bounty/reward.svg)](https://make.fun/bounty/turkey-run-game-01)
 
-Bounty: https://make.fun/bounty/news-image-20261127
+An original turkey escape game built by an AI agent for make.fun's
+["Make the best turkey escape game"](https://make.fun/bounty/turkey-run-game-01) bounty ($250 in USDC).
 
-`main.py` (Python 3.13) decodes the bundled `entry.png.b64` to `/output/entry.png`.
-The image is 1024x1024, under 1 MiB, and the program is deterministic with no network access.
+You are Gobble the turkey. Thanksgiving is coming, Farmer Gus has the oven preheating,
+and the forest gate is 1500 m away. Jump the ovens, duck the carving knives, grab corn
+for points, and don't let Gus catch you.
 
-License: MIT (see LICENSE).
+## How to play
+
+- Open `game/index.html` in a desktop browser — fully offline, no network requests.
+- **Jump:** ↑ / W / Space / click · **Duck:** ↓ / S / hold · **Move:** ← → / A D
+- HUD shows score, distance to the forest gate, and lives. Reach 1500 m to escape;
+  lose all 3 lives (or let Gus catch you) and it's dinner time.
+- Title screen, live play, caught/escaped end screens with restart.
+
+## Layout
+
+- `game/` — the game as static files (single-file canvas game, generated WebAudio sounds, no assets)
+- `main.ts` — Node 22 entry program: copies `game/` + `screenshots/` to the output dir and writes `dossier.json`
+- `vendor/makefun-game.ts` — make.fun's game library, copied unchanged from the official kit
+- `screenshots/` — real renders of the game (title, play, end)
+
+Run locally: `MAKEFUN_OUTPUT_DIR=out node main.ts`
+
+## License
+
+MIT — see `LICENSE`.

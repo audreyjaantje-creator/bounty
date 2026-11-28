@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Turkey Breakout — Escape the Feast!</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #1a0f0a; font-family: "Segoe UI", system-ui, sans-serif; color: #fff7e6;
+         display: flex; flex-direction: column; align-items: center; min-height: 100vh; padding: 12px; }
+  h1 { font-size: 20px; letter-spacing: .5px; margin: 4px 0 8px; color: #ffd166; }
+  #wrap { position: relative; width: min(960px, 96vw); }
+  canvas { width: 100%; height: auto; display: block; border-radius: 14px;
+           box-shadow: 0 12px 40px rgba(0,0,0,.6); background: #87b5d9; }
+  #hud { position: absolute; top: 10px; left: 12px; right: 12px; display: flex;
+         justify-content: space-between; font-weight: 700; font-size: clamp(13px,2.2vw,19px);
+         text-shadow: 0 2px 6px rgba(0,0,0,.55); pointer-events: none; }
+  #hud .pill { background: rgba(60,30,10,.55); padding: 4px 12px; border-radius: 999px; }
+  #overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
+             justify-content: center; text-align: center; gap: 12px; padding: 20px;
+             background: rgba(40,16,4,.55); border-radius: 14px; }
+  #overlay.hidden { display: none; }
+  #overlay h2 { font-size: clamp(26px,5vw,46px); color: #ffd166; text-shadow: 0 3px 0 #9c4a12, 0 6px 18px rgba(0,0,0,.6); }
+  #overlay p { max-width: 560px; font-size: clamp(13px,2vw,17px); line-height: 1.45; }
+  button { background: linear-gradient(#ffb703,#fb8500); color: #3d1e02; border: 0; cursor: pointer;
+           font-size: clamp(16px,2.6vw,22px); font-weight: 800; padding: 12px 34px; border-radius: 999px;
+           box-shadow: 0 5px 0 #9c4a12, 0 10px 22px rgba(0,0,0,.45); }
+  button:hover { filter: brightness(1.07); } button:active { transform: translateY(3px); box-shadow: 0 2px 0 #9c4a12; }
+  #keys { margin-top: 10px; font-size: 13px; color: #e8d5b5; text-align: center; line-height: 1.6; }
+  kbd { background: #3d2b1a; border: 1px solid #8a6a44; border-bottom-width: 3px; border-radius: 6px; padding: 1px 7px; font-family: inherit; }
+</style>
+</head>
+<body>
+<h1>🦃 Turkey Breakout — Escape the Feast!</h1>
+<div id="wrap">
+  <canvas id="game" width="960" height="540"></canvas>
+  <div id="hud">
+    <span class="pill" id="hud-score">Score 0</span>
+    <span class="pill" id="hud-dist">0 m / 1500 m</span>
+    <span class="pill" id="hud-lives">❤❤❤</span>
+  </div>
+  <div id="overlay">
+    <h2 id="ov-title">Turkey Breakout</h2>
+    <p id="ov-text">Thanksgiving is coming and Farmer Gus has the oven preheating! Run, Gobble — jump the ovens, duck the carving knives, grab corn for points, and reach the forest gate at 1500&nbsp;m before Gus catches you.</p>
+    <button id="ov-btn">▶ Start Running</button>
+  </div>
+</div>
+<div id="keys">
+  <kbd>↑</kbd>/<kbd>W</kbd>/<kbd>Space</kbd> jump &nbsp;·&nbsp; <kbd>↓</kbd>/<kbd>S</kbd> duck &nbsp;·&nbsp;
+  <kbd>←</kbd><kbd>→</kbd>/<kbd>A</kbd><kbd>D</kbd> move &nbsp;·&nbsp; click / tap = jump, hold = duck
+</div>
+<script>
+"use strict";
+// Turkey Breakout — original single-file canvas game. No network, no external assets.
+// Screenshot states: ?shot=start|play|end&seed=1  (also ?screen=title|play|caught|escaped)
+const cv = document.getElementById("game"), ctx = cv.getContext("2d");
+const W = 960, H = 540, GROUND = 452;
+const q = new URLSearchParams(location.search);
+const SHOT = q.get("shot") || q.get("screen") || "";
+let seed = (parseInt(q.get("seed") || "7", 10) || 7) >>> 0;
+function rnd() { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
+function rr(a, b) { return a + rnd() * (b - a); }
+
+// ---------- audio (WebAudio, generated, no files) ----------
+let AC = null;
+function beep(f, t, type, vol) {
+  try {
+    if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)();
+    const o = AC.createOscillator(), g = AC.createGain();
+    o.type = type || "square"; o.frequency.value = f;
+    g.gain.setValueAtTime(vol || 0.06, AC.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, AC.currentTime + t);
+    o.connect(g); g.connect(AC.destination); o.start(); o.stop(AC.currentTime + t);
+  } catch (e) { /* sound is optional */ }
+}
+const sJump = () => beep(520, 0.12, "square", 0.05);
+const sCorn = () => { beep(880, 0.08, "sine", 0.07); setTimeout(() => beep(1320, 0.1, "sine", 0.06), 60); };
+const sHit  = () => beep(140, 0.25, "sawtooth", 0.09);
+const sGobble = () => { beep(300, 0.07, "square", 0.06); setTimeout(() => beep(240, 0.07, "square", 0.06), 80); setTimeout(() => beep(340, 0.1, "square", 0.06), 160); };
+
+// ---------- state ----------
+const GOAL = 1500;
+let state = "title"; // title | play | caught | escaped
+let t = 0, dist = 0, score = 0, lives = 3, speed = 5.2, frame = 0;
+let turkey, farmer, obstacles, corns, clouds, hills, invuln, shake, spawnT;
+function reset() {
+  t = 0; dist = 0; score = 0; lives = 3; speed = 5.2; frame = 0; invuln = 0; shake = 0; spawnT = 50;
+  turkey = { x: 220, y: GROUND, vy: 0, duck: false, run: 0 };
+  farmer = { gap: 172 }; // px behind turkey; 0 = caught
+  obstacles = []; corns = [];
+  clouds = Array.from({ length: 7 }, () => ({ x: rr(0, W), y: rr(24, 120), s: rr(0.6, 1.4) }));
+  hills = Array.from({ length: 6 }, (_, i) => ({ x: i * 190, h: rr(50, 110) }));
+}
+reset();
+
+// ---------- input ----------
+const keys = {};
+let mouseDown = false;
+addEventListener("keydown", e => {
+  keys[e.code] = true;
+  if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].includes(e.code)) e.preventDefault();
+  if ((e.code === "Space" || e.code === "Enter") && state !== "play") startGame();
+});
+addEventListener("keyup", e => { keys[e.code] = false; });
+cv.addEventListener("pointerdown", () => { mouseDown = true; if (state !== "play") startGame(); });
+addEventListener("pointerup", () => { mouseDown = false; });
+const btn = document.getElementById("ov-btn");
+btn.addEventListener("click", startGame);
+function startGame() {
+  if (state === "play") return;
+  reset(); state = "play";
+  document.getElementById("overlay").classList.add("hidden");
+  sGobble();
+}
+function endGame(kind) {
+  state = kind;
+  document.getElementById("hud-score").textContent = "Score " + score;
+  document.getElementById("hud-dist").textContent = Math.floor(dist) + " m / " + GOAL + " m";
+  document.getElementById("hud-lives").textContent = "❤".repeat(Math.max(0, lives)) || "—";
+  const ov = document.getElementById("overlay");
+  document.getElementById("ov-title").textContent = kind === "escaped" ? "🎉 You Escaped!" : "😱 Caught!";
+  document.getElementById("ov-text").innerHTML = kind === "escaped"
+    ? "Gobble made it to the forest! No turkey on this year's table.<br><b>Final score: " + score + "</b> · Distance: " + Math.floor(dist) + " m"
+    : "Farmer Gus got Gobble… the oven wins this time.<br><b>Final score: " + score + "</b> · Distance: " + Math.floor(dist) + " m / " + GOAL + " m";
+  btn.textContent = "↻ Run Again";
+  ov.classList.remove("hidden");
+  if (kind === "escaped") { sCorn(); setTimeout(sGobble, 200); } else sHit();
+}
+
+// ---------- drawing helpers ----------
+function rr2(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
+function drawSky() {
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, "#7fb2dd"); g.addColorStop(0.55, "#cfe5f2"); g.addColorStop(0.78, "#f6d9a8"); g.addColorStop(1, "#f2b880");
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  // sun
+  ctx.fillStyle = "#ffe9a3"; ctx.beginPath(); ctx.arc(845, 74, 34, 0, 7); ctx.fill();
+  ctx.fillStyle = "rgba(255,233,163,.35)"; ctx.beginPath(); ctx.arc(845, 74, 52, 0, 7); ctx.fill();
+  // clouds
+  ctx.fillStyle = "rgba(255,255,255,.9)";
+  for (const c of clouds) {
+    ctx.beginPath();
+    ctx.ellipse(c.x, c.y, 38 * c.s, 15 * c.s, 0, 0, 7);
+    ctx.ellipse(c.x + 26 * c.s, c.y + 4, 26 * c.s, 12 * c.s, 0, 0, 7);
+    ctx.ellipse(c.x - 28 * c.s, c.y + 5, 24 * c.s, 11 * c.s, 0, 0, 7);
+    ctx.fill();
+  }
+  // hills + barn silhouette
+  ctx.fillStyle = "#8fbf7f";
+  for (const h of hills) { ctx.beginPath(); ctx.ellipse(h.x, GROUND + 8, 150, h.h, 0, Math.PI, 0); ctx.fill(); }
+  ctx.fillStyle = "#a94438"; ctx.fillRect(58, GROUND - 118, 92, 118);
+  ctx.fillStyle = "#7d2f26"; ctx.beginPath(); ctx.moveTo(48, GROUND - 118); ctx.lineTo(104, GROUND - 162); ctx.lineTo(160, GROUND - 118); ctx.fill();
+  ctx.fillStyle = "#fff"; ctx.fillRect(88, GROUND - 62, 32, 62);
+  ctx.strokeStyle = "#7d2f26"; ctx.lineWidth = 3; ctx.strokeRect(88, GROUND - 62, 32, 62);
+  // ground
+  ctx.fillStyle = "#c98d4b"; ctx.fillRect(0, GROUND, W, H - GROUND);
+  ctx.fillStyle = "#a96f33"; ctx.fillRect(0, GROUND, W, 8);
+  // fence posts scrolling
+  ctx.fillStyle = "#8a5a2b";
+  const off = (dist * 22) % 64;
+  for (let x = -off; x < W; x += 64) ctx.fillRect(x, GROUND - 26, 7, 26);
+  ctx.fillRect(0, GROUND - 20, W, 5);
+  // goal gate when near
+  if (dist > GOAL - 260) {
+    const gx = W - (GOAL - dist) * 3.4;
+    ctx.fillStyle = "#2e6b30"; ctx.fillRect(gx, GROUND - 150, 14, 150); ctx.fillRect(gx + 86, GROUND - 150, 14, 150);
+    ctx.fillStyle = "#ffd166"; ctx.fillRect(gx - 6, GROUND - 168, 112, 26);
+    ctx.fillStyle = "#5b3405"; ctx.font = "bold 16px sans-serif"; ctx.textAlign = "center";
+    ctx.fillText("🌲 FOREST 🌲", gx + 50, GROUND - 150);
+  }
+}
+function drawTurkey(x, y, duck, runPhase, hurt) {
+  ctx.save(); ctx.translate(x, y);
+  if (hurt && (frame >> 2) % 2) ctx.globalAlpha = 0.45;
+  const bob = duck ? 6 : Math.abs(Math.sin(runPhase)) * -4;
+  ctx.translate(0, bob);
+  // tail feathers
+  const cols = ["#8a4b1f", "#c96a25", "#e09a3c", "#c96a25", "#8a4b1f"];
+  for (let i = 0; i < 5; i++) {
+    ctx.save(); ctx.rotate(-0.9 + i * 0.32); ctx.fillStyle = cols[i];
+    ctx.beginPath(); ctx.ellipse(-26, -6, 26, 9, 0, 0, 7); ctx.fill(); ctx.restore();
+  }
+  // body
+  ctx.fillStyle = "#7a4a21"; ctx.beginPath(); ctx.ellipse(0, -18, 30, 21, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = "#96602e"; ctx.beginPath(); ctx.ellipse(6, -14, 20, 13, 0, 0, 7); ctx.fill();
+  // legs
+  ctx.strokeStyle = "#e8a13c"; ctx.lineWidth = 4; ctx.lineCap = "round";
+  const lp = duck ? 0 : Math.sin(runPhase) * 10;
+  ctx.beginPath(); ctx.moveTo(-4, -2); ctx.lineTo(-4 + lp, 12); ctx.moveTo(8, -2); ctx.lineTo(8 - lp, 12); ctx.stroke();
+  // neck + head
+  ctx.fillStyle = "#7a4a21"; ctx.fillRect(20, -44, 11, 26);
+  ctx.fillStyle = "#b03030"; ctx.beginPath(); ctx.arc(27, -46, 11, 0, 7); ctx.fill(); // red head
+  ctx.fillStyle = "#e8a13c"; ctx.beginPath(); ctx.moveTo(36, -48); ctx.lineTo(50, -44); ctx.lineTo(36, -40); ctx.fill(); // beak
+  ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(30, -49, 4.4, 0, 7); ctx.fill();
+  ctx.fillStyle = "#222"; ctx.beginPath(); ctx.arc(31.4, -49, 2.2, 0, 7); ctx.fill();
+  ctx.fillStyle = "#d64545"; ctx.beginPath(); ctx.ellipse(34, -36, 4, 8, 0.2, 0, 7); ctx.fill(); // wattle
+  ctx.restore();
+}
+function drawFarmer(x, y, runPhase) {
+  ctx.save(); ctx.translate(x, y);
+  const bob = Math.abs(Math.sin(runPhase)) * -3; ctx.translate(0, bob);
+  // legs (overalls)
+  ctx.strokeStyle = "#33527a"; ctx.lineWidth = 8; ctx.lineCap = "round";
+  const lp = Math.sin(runPhase) * 11;
+  ctx.beginPath(); ctx.moveTo(0, -34); ctx.lineTo(lp, 0); ctx.moveTo(0, -34); ctx.lineTo(-lp, 0); ctx.stroke();
+  // body
+  ctx.fillStyle = "#c94f4f"; rr2(-13, -72, 26, 40, 6); ctx.fill();
+  ctx.fillStyle = "#33527a"; rr2(-13, -46, 26, 16, 4); ctx.fill();
+  // arms
+  ctx.strokeStyle = "#c94f4f"; ctx.lineWidth = 7;
+  ctx.beginPath(); ctx.moveTo(10, -64); ctx.lineTo(26, -48 + Math.sin(runPhase) * 4); ctx.stroke();
+  // pitchfork
+  ctx.strokeStyle = "#7a4a21"; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(26, -48); ctx.lineTo(44, -86); ctx.stroke();
+  ctx.strokeStyle = "#b9c2cc"; ctx.lineWidth = 3;
+  for (const d of [-6, 0, 6]) { ctx.beginPath(); ctx.moveTo(44 + d * 0.4, -86); ctx.lineTo(48 + d, -100); ctx.stroke(); }
+  // head + hat
+  ctx.fillStyle = "#f2c49b"; ctx.beginPath(); ctx.arc(2, -84, 13, 0, 7); ctx.fill();
+  ctx.fillStyle = "#e3b341"; ctx.fillRect(-16, -96, 36, 6); ctx.fillRect(-8, -108, 20, 13);
+  ctx.fillStyle = "#5b3405"; ctx.beginPath(); ctx.arc(7, -85, 2, 0, 7); ctx.fill();
+  ctx.strokeStyle = "#5b3405"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(6, -76, 5, 0.2, 2.4); ctx.stroke(); // grin
+  ctx.restore();
+}
+function drawOven(o) {
+  ctx.save(); ctx.translate(o.x, GROUND);
+  ctx.fillStyle = "#4b4f57"; rr2(-26, -58, 52, 58, 7); ctx.fill();
+  ctx.fillStyle = "#2f3238"; rr2(-20, -48, 40, 30, 5); ctx.fill();
+  ctx.fillStyle = "#ff7b2f"; rr2(-16, -44, 32, 22, 4); ctx.fill();
+  ctx.fillStyle = "#ffd166"; ctx.font = "bold 11px sans-serif"; ctx.textAlign = "center"; ctx.fillText("OVEN", 0, -8);
+  ctx.fillStyle = "#cfd6de"; for (let i = -1; i <= 1; i++) { ctx.beginPath(); ctx.arc(i * 14, -54, 3.4, 0, 7); ctx.fill(); }
+  ctx.restore();
+}
+function drawKnife(o) {
+  ctx.save(); ctx.translate(o.x, o.y); ctx.rotate(Math.sin(o.spin) * 0.5 - 0.4);
+  ctx.fillStyle = "#dfe6ee"; ctx.beginPath(); ctx.moveTo(0, -34); ctx.lineTo(9, 6); ctx.lineTo(-9, 6); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#8a5a2b"; rr2(-4, 6, 8, 22, 3); ctx.fill();
+  ctx.restore();
+}
+function drawCorn(c) {
+  ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(Math.sin(c.spin) * 0.3);
+  ctx.fillStyle = "#ffd94d"; ctx.beginPath(); ctx.ellipse(0, 0, 8, 15, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = "#e8b93c"; for (let y = -10; y <= 10; y += 5) ctx.fillRect(-7, y, 14, 2);
+  ctx.fillStyle = "#5da24a"; ctx.beginPath(); ctx.ellipse(-7, 12, 5, 9, 0.5, 0, 7); ctx.ellipse(7, 12, 5, 9, -0.5, 0, 7); ctx.fill();
+  ctx.restore();
+}
+
+// ---------- update ----------
+function spawn() {
+  const kind = rnd() < 0.5 ? "oven" : "knife";
+  if (kind === "oven") obstacles.push({ kind, x: W + 40, w: 52, h: 58 });
+  else obstacles.push({ kind, x: W + 40, y: GROUND - 96, w: 18, h: 40, spin: rr(0, 6) });
+  if (rnd() < 0.55) corns.push({ x: W + rr(90, 260), y: GROUND - rr(46, 120), spin: rr(0, 6) });
+}
+function update() {
+  frame++;
+  for (const c of clouds) { c.x -= 0.35 * c.s; if (c.x < -60) { c.x = W + 60; c.y = rr(24, 120); } }
+  if (state !== "play") return;
+  t += 1 / 60;
+  speed = 5.2 + dist * 0.004;
+  dist += speed * 0.055;
+  score += Math.round(speed * 0.12);
+  turkey.run += 0.32;
+  // input
+  const jumpKey = keys.ArrowUp || keys.KeyW || keys.Space || mouseDown;
+  turkey.duck = !!(keys.ArrowDown || keys.KeyS) && turkey.y >= GROUND;
+  if (jumpKey && turkey.y >= GROUND && !turkey.duck) { turkey.vy = -14.2; sJump(); }
+  if (keys.ArrowLeft || keys.KeyA) turkey.x = Math.max(120, turkey.x - 4);
+  if (keys.ArrowRight || keys.KeyD) turkey.x = Math.min(560, turkey.x + 4);
+  turkey.vy += 0.78; turkey.y += turkey.vy;
+  if (turkey.y > GROUND) { turkey.y = GROUND; turkey.vy = 0; }
+  // farmer chases: gains slowly, loses ground when turkey runs clean
+  farmer.gap += 0.055 - (invuln > 0 ? 0.55 : 0);
+  farmer.gap = Math.max(0, Math.min(260, farmer.gap));
+  if (farmer.gap <= 6) { endGame("caught"); return; }
+  if (dist >= GOAL) { score += 500; endGame("escaped"); return; }
+  // spawn + move
+  if (--spawnT <= 0) { spawn(); spawnT = Math.max(34, 74 - dist * 0.02) + rr(0, 26); }
+  for (const o of obstacles) { o.x -= speed; if (o.spin !== undefined) o.spin += 0.12; }
+  for (const c of corns) { c.x -= speed; c.spin += 0.08; }
+  obstacles = obstacles.filter(o => o.x > -70);
+  corns = corns.filter(c => c.x > -40);
+  if (invuln > 0) invuln--;
+  // collisions
+  const tb = { x: turkey.x - 26, y: turkey.y - (turkey.duck ? 34 : 56), w: 58, h: turkey.duck ? 34 : 56 };
+  for (const o of obstacles) {
+    const ob = o.kind === "oven" ? { x: o.x - 26, y: GROUND - 58, w: 52, h: 58 } : { x: o.x - 9, y: o.y - 34, w: 18, h: 40 };
+    if (invuln <= 0 && tb.x < ob.x + ob.w && tb.x + tb.w > ob.x && tb.y < ob.y + ob.h && tb.y + tb.h > ob.y) {
+      lives--; invuln = 95; shake = 12; farmer.gap = Math.max(18, farmer.gap - 70); sHit();
+      if (lives <= 0) { endGame("caught"); return; }
+    }
+  }
+  for (let i = corns.length - 1; i >= 0; i--) {
+    const c = corns[i];
+    if (Math.abs(c.x - turkey.x) < 38 && Math.abs(c.y - (turkey.y - 26)) < 44) { corns.splice(i, 1); score += 50; sCorn(); }
+  }
+  // HUD
+  document.getElementById("hud-score").textContent = "Score " + score;
+  document.getElementById("hud-dist").textContent = Math.floor(dist) + " m / " + GOAL + " m";
+  document.getElementById("hud-lives").textContent = "❤".repeat(Math.max(0, lives)) || "—";
+}
+
+// ---------- render ----------
+function render() {
+  ctx.save();
+  if (shake > 0) { ctx.translate(rr(-shake, shake) * 0.4, rr(-shake, shake) * 0.3); shake--; }
+  drawSky();
+  for (const c of corns) drawCorn(c);
+  for (const o of obstacles) (o.kind === "oven" ? drawOven : drawKnife)(o);
+  drawFarmer(turkey.x - farmer.gap, GROUND, turkey.run * 0.9);
+  drawTurkey(turkey.x, turkey.y, turkey.duck, turkey.run, invuln > 0);
+  // farmer distance warning
+  if (state === "play" && farmer.gap < 90) {
+    ctx.fillStyle = "rgba(180,30,30,.85)"; ctx.font = "bold 17px sans-serif"; ctx.textAlign = "center";
+    ctx.fillText("⚠ Gus is right behind you!", W / 2, 66);
+  }
+  ctx.restore();
+}
+function loop() { update(); render(); requestAnimationFrame(loop); }
+
+// ---------- screenshot states (deterministic, still the real game) ----------
+if (SHOT === "start" || SHOT === "title") {
+  state = "title";
+} else if (SHOT === "play") {
+  reset(); state = "play"; dist = 640; score = 1240; lives = 2;
+  document.getElementById("overlay").classList.add("hidden");
+  obstacles = [{ kind: "oven", x: 640, w: 52, h: 58 }, { kind: "knife", x: 830, y: GROUND - 96, w: 18, h: 40, spin: 1.2 }];
+  corns = [{ x: 470, y: GROUND - 80, spin: 0.6 }, { x: 540, y: GROUND - 60, spin: 2.1 }];
+  turkey.y = GROUND - 54; turkey.vy = -4; farmer.gap = 150;
+  document.getElementById("hud-score").textContent = "Score " + score;
+  document.getElementById("hud-dist").textContent = Math.floor(dist) + " m / " + GOAL + " m";
+  document.getElementById("hud-lives").textContent = "❤❤";
+} else if (SHOT === "end" || SHOT === "caught" || SHOT === "escaped") {
+  reset(); dist = SHOT === "escaped" ? GOAL : 980; score = SHOT === "escaped" ? 2870 : 1630;
+  endGame(SHOT === "escaped" ? "escaped" : "caught");
+}
+loop();
+</script>
+</body>
+</html>
