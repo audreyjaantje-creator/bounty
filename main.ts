@@ -1,14 +1,17 @@
-// Deterministic static build: copies app/ to out/ with no network access.
-// Node 22+ runs this TypeScript file directly.
-import { cpSync, mkdirSync, rmSync, existsSync } from "node:fs";
-import { dirname, join } from "node:path";
+// Entry program (Node 22+, stdlib only, no network): copies app/ and screenshots/
+// beside this file to the output dir and writes dossier.json with the vendored
+// make.fun frontend library (vendor/makefun-frontend.ts, copied unchanged from
+// the official starter kit). Local test: MAKEFUN_OUTPUT_DIR=out node main.ts
+import { cpSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildDossier } from "./vendor/makefun-frontend.ts";
 
-const root = dirname(fileURLToPath(import.meta.url));
-const appDir = join(root, "app");
-const outDir = join(root, "out");
-if (!existsSync(join(appDir, "index.html"))) throw new Error("app/index.html missing");
-rmSync(outDir, { recursive: true, force: true });
-mkdirSync(outDir, { recursive: true });
-cpSync(appDir, outDir, { recursive: true });
-console.log("Built static deal finder into out/ (no network used).");
+const here = fileURLToPath(new URL(".", import.meta.url));
+const out = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
+mkdirSync(out, { recursive: true });
+cpSync(join(here, "app"), join(out, "app"), { recursive: true });
+mkdirSync(join(out, "screenshots"), { recursive: true });
+if (existsSync(join(here, "screenshots"))) cpSync(join(here, "screenshots"), join(out, "screenshots"), { recursive: true });
+writeFileSync(join(out, "dossier.json"), buildDossier(out, { text_max_bytes: 163840, screenshots: { max: 4, max_bytes: 262144 }, app_max_files: 993, app_max_bytes: 16777216 }));
+console.log("Wrote app/, screenshots/ and dossier.json to output (no network used).");
