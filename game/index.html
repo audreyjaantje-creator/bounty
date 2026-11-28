@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bloomblock Isles — Grow Your Own World</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #14202e; font-family: "Segoe UI", system-ui, sans-serif; color: #eef7ff;
+         display: flex; flex-direction: column; align-items: center; min-height: 100vh; padding: 12px; }
+  h1 { font-size: 20px; letter-spacing: .5px; margin: 4px 0 8px; color: #ffd166; }
+  #wrap { position: relative; width: min(960px, 96vw); }
+  canvas { width: 100%; height: auto; display: block; border-radius: 14px;
+           box-shadow: 0 12px 40px rgba(0,0,0,.6); background: #8ec9e8; }
+  #hud { position: absolute; top: 10px; left: 12px; right: 12px; display: flex;
+         justify-content: space-between; font-weight: 700; font-size: clamp(13px,2.2vw,19px);
+         text-shadow: 0 2px 6px rgba(0,0,0,.55); pointer-events: none; }
+  #hud .pill { background: rgba(20,40,60,.55); padding: 4px 12px; border-radius: 999px; }
+  #overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
+             justify-content: center; text-align: center; gap: 12px; padding: 20px;
+             background: rgba(16,34,52,.55); border-radius: 14px; }
+  #overlay.hidden { display: none; }
+  #overlay h2 { font-size: clamp(26px,5vw,46px); color: #ffd166; text-shadow: 0 3px 0 #7a4a12, 0 6px 18px rgba(0,0,0,.6); }
+  #overlay p { max-width: 580px; font-size: clamp(13px,2vw,17px); line-height: 1.45; }
+  button { background: linear-gradient(#ffd166,#f4a261); color: #3d1e02; border: 0; cursor: pointer;
+           font-size: clamp(16px,2.6vw,22px); font-weight: 800; padding: 12px 34px; border-radius: 999px;
+           box-shadow: 0 5px 0 #9c5a12, 0 10px 22px rgba(0,0,0,.45); }
+  button:hover { filter: brightness(1.07); } button:active { transform: translateY(3px); box-shadow: 0 2px 0 #9c5a12; }
+  #keys { margin-top: 10px; font-size: 13px; color: #cfe6f5; text-align: center; line-height: 1.6; }
+  kbd { background: #22374d; border: 1px solid #4a6a8a; border-bottom-width: 3px; border-radius: 6px; padding: 1px 7px; font-family: inherit; }
+</style>
+</head>
+<body>
+<h1>🌱 Bloomblock Isles — Grow Your Own World</h1>
+<div id="wrap">
+  <canvas id="game" width="960" height="540"></canvas>
+  <div id="hud">
+    <span class="pill" id="hud-crystal">💎 0 / 8</span>
+    <span class="pill" id="hud-time">⏱ 4:00</span>
+    <span class="pill" id="hud-score">Score 0</span>
+  </div>
+  <div id="overlay">
+    <h2 id="ov-title">Bloomblock Isles</h2>
+    <p id="ov-text">Your floating island is crumbling into the sky! Mine blocks, build bridges, and plant seeds that <b>grow into brand-new blocks</b> — then collect <b>8 sky crystals</b> before the island falls or the clock runs out.</p>
+    <button id="ov-btn">▶ Start Exploring</button>
+  </div>
+</div>
+<div id="keys">
+  <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / arrows move &nbsp;·&nbsp; <kbd>Space</kbd> mine &nbsp;·&nbsp; <kbd>F</kbd> place block &nbsp;·&nbsp;
+  <kbd>Q</kbd> plant seed (grows into blocks!) &nbsp;·&nbsp; <kbd>1</kbd>–<kbd>5</kbd> pick block &nbsp;·&nbsp; click = mine, right-click = place
+</div>
+<script>
+"use strict";
+// Bloomblock Isles — original single-file isometric voxel sandbox. No network, no external assets.
+// The twist: seeds you plant grow into new blocks, while the floating island crumbles at its edges.
+// Screenshot states: ?shot=title|play|win|lose&seed=7
+const cv = document.getElementById("game"), ctx = cv.getContext("2d");
+const W = 960, H = 540;
+const q = new URLSearchParams(location.search);
+const SHOT = q.get("shot") || q.get("screen") || "";
+let seed = (parseInt(q.get("seed") || "7", 10) || 7) >>> 0;
+function rnd() { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
+function rr(a, b) { return a + rnd() * (b - a); }
+function ri(a, b) { return Math.floor(rr(a, b + 1)); }
+
+// ---------- audio (WebAudio, generated, no files) ----------
+let AC = null;
+function beep(f, t, type, vol, delay) {
+  try {
+    if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)();
+    const at = AC.currentTime + (delay || 0);
+    const o = AC.createOscillator(), g = AC.createGain();
+    o.type = type || "square"; o.frequency.value = f;
+    g.gain.setValueAtTime(vol || 0.05, at);
+    g.gain.exponentialRampToValueAtTime(0.001, at + t);
+    o.connect(g); g.connect(AC.destination); o.start(at); o.stop(at + t);
+  } catch (e) { /* sound is optional */ }
+}
+const sMine = () => beep(220, 0.08, "square", 0.05);
+const sPlace = () => beep(330, 0.08, "triangle", 0.06);
+const sPlant = () => { beep(520, 0.1, "sine", 0.06); beep(780, 0.12, "sine", 0.05, 0.08); };
+const sGrow = () => { beep(660, 0.1, "sine", 0.06); beep(990, 0.14, "sine", 0.06, 0.09); };
+const sCrystal = () => { beep(1046, 0.1, "sine", 0.07); beep(1568, 0.16, "sine", 0.06, 0.09); };
+const sCrumble = () => beep(110, 0.3, "sawtooth", 0.07);
+const sWin = () => { [523, 659, 784, 1046].forEach((f, i) => beep(f, 0.22, "triangle", 0.07, i * 0.13)); };
+const sLose = () => { [392, 330, 262, 196].forEach((f, i) => beep(f, 0.24, "triangle", 0.07, i * 0.14)); };
+
+// ---------- world ----------
+const NX = 13, NZ = 13, MAXH = 5;
+const TILE_W = 46, TILE_H = 23, BLOCK_H = 21;
+const OX = W / 2, OY = 96;
+const TYPES = ["grass", "dirt", "stone", "sand", "wood"];
+const COLORS = {
+  grass: ["#6abe4f", "#4f9c38", "#3c7a2a"],
+  dirt:  ["#a4713f", "#86592e", "#6b4522"],
+  stone: ["#9aa3ad", "#7d8794", "#616b78"],
+  sand:  ["#e8d28a", "#d4b968", "#b89d4e"],
+  wood:  ["#b07d4a", "#8f6236", "#704a27"],
+  leaf:  ["#4fae5c", "#3a8a46", "#2c6b36"],
+  ore:   ["#8fd8e8", "#63b3cc", "#4a8fa8"]
+};
+let height, topType, seeds, particles, clouds;
+let state = "title"; // title | play | win | lose
+let frame = 0, timeLeft = 240, score = 0, crystals = 0, mined = 0, placed = 0;
+let crumbleT = 720; // frames until next edge crumble (12s)
+let player, facing, selected = 0, inv, moveCd = 0, shake = 0, msg = "", msgT = 0;
+
+function genWorld() {
+  height = []; topType = []; seeds = []; particles = [];
+  for (let x = 0; x < NX; x++) {
+    height.push([]); topType.push([]);
+    for (let z = 0; z < NZ; z++) {
+      const dx = x - 6, dz = z - 6, d = Math.sqrt(dx * dx + dz * dz);
+      let h = Math.max(1, Math.round(4 - d * 0.45 + rr(-0.6, 0.9)));
+      if (d > 5.6) h = Math.max(0, h - ri(1, 2));
+      height[x].push(Math.min(MAXH, h));
+      topType[x].push(h <= 1 ? "sand" : (rnd() < 0.12 ? "stone" : "grass"));
+    }
+  }
+  // trees: wood columns with leaf tops
+  for (let i = 0; i < 5; i++) {
+    const x = ri(2, 10), z = ri(2, 10);
+    if (height[x][z] > 0 && height[x][z] < MAXH - 1) { height[x][z] += 2; topType[x][z] = "leaf"; }
+  }
+  // crystal ore columns (mine the ore top to collect a sky crystal)
+  let placedOre = 0, guard = 0;
+  while (placedOre < 10 && guard++ < 300) {
+    const x = ri(1, 11), z = ri(1, 11);
+    if (height[x][z] >= 2 && topType[x][z] !== "ore" && topType[x][z] !== "leaf") { topType[x][z] = "ore"; placedOre++; }
+  }
+  clouds = Array.from({ length: 6 }, () => ({ x: rr(0, W), y: rr(20, 110), s: rr(0.7, 1.5) }));
+}
+function reset() {
+  seed = (parseInt(q.get("seed") || "7", 10) || 7) >>> 0;
+  genWorld();
+  frame = 0; timeLeft = 240; score = 0; crystals = 0; mined = 0; placed = 0;
+  crumbleT = 720; shake = 0; msg = ""; msgT = 0; moveCd = 0; selected = 0;
+  inv = { grass: 6, dirt: 6, stone: 4, sand: 4, wood: 4 };
+  player = { x: 6, z: 6, dx: 6, dz: 6, hop: 0 };
+  facing = { x: 1, z: 0 };
+  if (height[6][6] === 0) height[6][6] = 3;
+}
+reset();
+
+// ---------- iso math ----------
+function iso(x, z, y) {
+  return { sx: OX + (x - z) * (TILE_W / 2), sy: OY + (x + z) * (TILE_H / 2) - (y || 0) * BLOCK_H };
+}
+function screenToCell(mx, my) {
+  // invert iso at y=0, then pick the column whose top diamond contains the point
+  let best = null, bestD = 1e9;
+  for (let x = 0; x < NX; x++) for (let z = 0; z < NZ; z++) {
+    const p = iso(x, z, height[x][z]);
+    const d = Math.abs(mx - p.sx) / (TILE_W / 2) + Math.abs(my - p.sy) / (TILE_H / 2);
+    if (d < bestD) { bestD = d; best = { x, z }; }
+  }
+  return best;
+}
+function inBounds(x, z) { return x >= 0 && z >= 0 && x < NX && z < NZ; }
+function targetCell() { return { x: player.x + facing.x, z: player.z + facing.z }; }
+function say(text) { msg = text; msgT = 180; }
+
+// ---------- actions ----------
+function mineCell(x, z) {
+  if (!inBounds(x, z) || height[x][z] <= 0) return;
+  const top = topType[x][z];
+  height[x][z]--;
+  mined++; score += 2;
+  burst(x, z, COLORS[top][0], 7);
+  if (top === "ore") {
+    crystals++; score += 100; sCrystal(); say("💎 Sky crystal! " + crystals + " / 8");
+    if (crystals >= 8) { endGame("win"); return; }
+  } else {
+    if (inv[top] !== undefined) inv[top]++;
+    else if (top === "leaf") inv.wood++;
+    sMine();
+  }
+  if (height[x][z] > 0) topType[x][z] = height[x][z] === 1 ? "sand" : "dirt";
+  if (player.x === x && player.z === z && height[x][z] === 0) fallLose();
+}
+function placeCell(x, z) {
+  if (!inBounds(x, z) || height[x][z] >= MAXH) return;
+  const t = TYPES[selected];
+  if (inv[t] <= 0) { say("No " + t + " blocks — mine some first!"); return; }
+  inv[t]--; height[x][z]++; topType[x][z] = t; placed++; score += 5; sPlace();
+  burst(x, z, COLORS[t][0], 4);
+}
+function plantCell(x, z) {
+  if (!inBounds(x, z) || height[x][z] <= 0 || height[x][z] >= MAXH) return;
+  if (seeds.some(s => s.x === x && s.z === z)) return;
+  seeds.push({ x, z, t: 360 }); // 6 seconds to grow
+  sPlant(); say("🌱 Seed planted — it grows into blocks!");
+}
+function burst(x, z, color, n) {
+  const p = iso(x, z, height[x] ? height[x][z] : 1);
+  for (let i = 0; i < n; i++) particles.push({ x: p.sx + rr(-14, 14), y: p.sy + rr(-8, 4), vx: rr(-1.4, 1.4), vy: rr(-2.4, -0.4), life: rr(22, 44), color });
+}
+function crumbleEdge() {
+  const edge = [];
+  for (let x = 0; x < NX; x++) for (let z = 0; z < NZ; z++) {
+    if (height[x][z] <= 0) continue;
+    const d = Math.max(Math.abs(x - 6), Math.abs(z - 6));
+    if (d >= 4) edge.push({ x, z, d });
+  }
+  if (!edge.length) return;
+  edge.sort((a, b) => b.d - a.d);
+  const pick = edge[ri(0, Math.min(5, edge.length - 1))];
+  burst(pick.x, pick.z, "#c9a86a", 14);
+  height[pick.x][pick.z] = 0;
+  shake = 8; sCrumble(); say("⚠ The island crumbles at the edge!");
+  if (player.x === pick.x && player.z === pick.z) fallLose();
+}
+function fallLose() { if (state === "play") endGame("lose", "fell"); }
+
+// ---------- input ----------
+const keys = {};
+addEventListener("keydown", e => {
+  keys[e.code] = true;
+  if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) e.preventDefault();
+  if ((e.code === "Space" || e.code === "Enter") && state !== "play") { startGame(); return; }
+  if (state !== "play") return;
+  if (e.code === "Space" || e.code === "KeyX") { const c = targetCell(); mineCell(c.x, c.z); }
+  if (e.code === "KeyF" || e.code === "KeyC") { const c = targetCell(); placeCell(c.x, c.z); }
+  if (e.code === "KeyQ") { const c = targetCell(); plantCell(c.x, c.z); }
+  const n = parseInt(e.key, 10);
+  if (n >= 1 && n <= 5) selected = n - 1;
+});
+addEventListener("keyup", e => { keys[e.code] = false; });
+function canvasPos(e) {
+  const r = cv.getBoundingClientRect();
+  return { mx: (e.clientX - r.left) * (W / r.width), my: (e.clientY - r.top) * (H / r.height) };
+}
+cv.addEventListener("pointerdown", e => {
+  if (state !== "play") return;
+  const { mx, my } = canvasPos(e);
+  const c = screenToCell(mx, my);
+  if (!c) return;
+  facing = { x: Math.sign(c.x - player.x), z: Math.sign(c.z - player.z) };
+  if (facing.x === 0 && facing.z === 0) facing = { x: 1, z: 0 };
+  if (e.button === 2 || e.shiftKey) placeCell(c.x, c.z); else mineCell(c.x, c.z);
+});
+cv.addEventListener("contextmenu", e => e.preventDefault());
+const btn = document.getElementById("ov-btn");
+btn.addEventListener("click", startGame);
+function startGame() {
+  if (state === "play") return;
+  reset(); state = "play";
+  document.getElementById("overlay").classList.add("hidden");
+  sPlant();
+}
+function endGame(kind, why) {
+  state = kind;
+  updateHud();
+  const ov = document.getElementById("overlay");
+  document.getElementById("ov-title").textContent = kind === "win" ? "🎉 Island Saved!" : "😱 The Island Fell!";
+  document.getElementById("ov-text").innerHTML = kind === "win"
+    ? "You gathered all 8 sky crystals and grew a world that holds together!<br><b>Final score: " + score + "</b> · Mined " + mined + " · Built " + placed + " · Time left " + fmtTime(timeLeft)
+    : (why === "fell" ? "The ground crumbled away beneath you…" : "The clock ran out and the isle drifted apart…") +
+      "<br><b>Final score: " + score + "</b> · Crystals " + crystals + " / 8 · Mined " + mined + " · Built " + placed;
+  btn.textContent = "↻ Explore Again";
+  ov.classList.remove("hidden");
+  if (kind === "win") sWin(); else sLose();
+}
+function fmtTime(s) { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
+function updateHud() {
+  document.getElementById("hud-crystal").textContent = "💎 " + crystals + " / 8";
+  document.getElementById("hud-time").textContent = "⏱ " + fmtTime(timeLeft);
+  document.getElementById("hud-score").textContent = "Score " + score;
+}
+
+// ---------- update ----------
+function update() {
+  frame++;
+  for (const c of clouds) { c.x -= 0.3 * c.s; if (c.x < -70) { c.x = W + 70; c.y = rr(20, 110); } }
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i]; p.x += p.vx; p.y += p.vy; p.vy += 0.12; p.life--;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+  if (msgT > 0) msgT--;
+  // smooth player glide
+  player.dx += (player.x - player.dx) * 0.3;
+  player.dz += (player.z - player.dz) * 0.3;
+  if (player.hop > 0) player.hop--;
+  if (state !== "play") return;
+  timeLeft -= 1 / 60;
+  if (timeLeft <= 0) { timeLeft = 0; endGame("lose", "time"); return; }
+  // movement (grid steps, iso directions)
+  if (moveCd > 0) moveCd--;
+  else {
+    let mx = 0, mz = 0;
+    if (keys.KeyW || keys.ArrowUp) { mx = -1; mz = -1; }
+    else if (keys.KeyS || keys.ArrowDown) { mx = 1; mz = 1; }
+    else if (keys.KeyA || keys.ArrowLeft) { mx = -1; mz = 1; }
+    else if (keys.KeyD || keys.ArrowRight) { mx = 1; mz = -1; }
+    if (mx || mz) {
+      // one axis at a time reads better on a grid: prefer the axis with ground
+      const tryStep = (dx, dz) => {
+        const nx = player.x + dx, nz = player.z + dz;
+        if (inBounds(nx, nz) && height[nx][nz] > 0) {
+          player.x = nx; player.z = nz; facing = { x: dx, z: dz }; player.hop = 8; moveCd = 9; return true;
+        }
+        return false;
+      };
+      if (!tryStep(mx, 0)) tryStep(0, mz);
+      else facing = { x: mx, z: 0 };
+    }
+  }
+  // seeds grow into blocks (the twist!)
+  for (let i = seeds.length - 1; i >= 0; i--) {
+    const s = seeds[i]; s.t--;
+    if (s.t <= 0) {
+      seeds.splice(i, 1);
+      if (height[s.x][s.z] > 0 && height[s.x][s.z] < MAXH) {
+        height[s.x][s.z]++; topType[s.x][s.z] = "leaf"; score += 15;
+        burst(s.x, s.z, "#7ed37e", 12); sGrow(); say("🌿 A seed grew into a new block! +15");
+      }
+    }
+  }
+  // island crumbles
+  if (--crumbleT <= 0) { crumbleEdge(); crumbleT = 720; }
+  updateHud();
+}
+
+// ---------- drawing ----------
+function drawCube(sx, sy, colors, sparkle) {
+  const hw = TILE_W / 2, hh = TILE_H / 2;
+  // left face
+  ctx.fillStyle = colors[1];
+  ctx.beginPath(); ctx.moveTo(sx - hw, sy); ctx.lineTo(sx, sy + hh); ctx.lineTo(sx, sy + hh + BLOCK_H); ctx.lineTo(sx - hw, sy + BLOCK_H); ctx.closePath(); ctx.fill();
+  // right face
+  ctx.fillStyle = colors[2];
+  ctx.beginPath(); ctx.moveTo(sx + hw, sy); ctx.lineTo(sx, sy + hh); ctx.lineTo(sx, sy + hh + BLOCK_H); ctx.lineTo(sx + hw, sy + BLOCK_H); ctx.closePath(); ctx.fill();
+  // top face
+  ctx.fillStyle = colors[0];
+  ctx.beginPath(); ctx.moveTo(sx, sy - hh); ctx.lineTo(sx + hw, sy); ctx.lineTo(sx, sy + hh); ctx.lineTo(sx - hw, sy); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = "rgba(0,0,0,.12)"; ctx.lineWidth = 1; ctx.stroke();
+  if (sparkle) {
+    ctx.fillStyle = "#eafcff";
+    const tw = 3 + Math.sin(frame * 0.15 + sx) * 1.5;
+    ctx.beginPath(); ctx.moveTo(sx, sy - tw - 3); ctx.lineTo(sx + tw * 0.4, sy); ctx.lineTo(sx, sy + tw + 3); ctx.lineTo(sx - tw * 0.4, sy); ctx.closePath(); ctx.fill();
+  }
+}
+function drawWorld() {
+  // sky
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, "#6db3e8"); g.addColorStop(0.6, "#a8d4f0"); g.addColorStop(1, "#d8ecfa");
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = "#ffe9a3"; ctx.beginPath(); ctx.arc(856, 64, 30, 0, 7); ctx.fill();
+  ctx.fillStyle = "rgba(255,233,163,.35)"; ctx.beginPath(); ctx.arc(856, 64, 46, 0, 7); ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,.92)";
+  for (const c of clouds) {
+    ctx.beginPath();
+    ctx.ellipse(c.x, c.y, 36 * c.s, 14 * c.s, 0, 0, 7);
+    ctx.ellipse(c.x + 24 * c.s, c.y + 4, 24 * c.s, 11 * c.s, 0, 0, 7);
+    ctx.ellipse(c.x - 26 * c.s, c.y + 5, 22 * c.s, 10 * c.s, 0, 0, 7);
+    ctx.fill();
+  }
+  // distant mini-isles
+  for (const [ix, iz, ih] of [[1, 11, 2], [11, 1, 3], [0, 6, 1]]) {
+    const p = iso(ix, iz, 0);
+    ctx.fillStyle = "#7fb069"; ctx.beginPath(); ctx.ellipse(p.sx, p.sy + 60, 26, 8, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = "#a4713f"; ctx.beginPath(); ctx.moveTo(p.sx - 20, p.sy + 62); ctx.lineTo(p.sx + 20, p.sy + 62); ctx.lineTo(p.sx, p.sy + 62 + ih * 12); ctx.closePath(); ctx.fill();
+  }
+  // columns back-to-front
+  const cells = [];
+  for (let x = 0; x < NX; x++) for (let z = 0; z < NZ; z++) if (height[x][z] > 0) cells.push({ x, z, s: x + z });
+  cells.sort((a, b) => a.s - b.s);
+  const tc = targetCell();
+  for (const c of cells) {
+    const h = height[c.x][c.z];
+    for (let y = 0; y < h; y++) {
+      const p = iso(c.x, c.z, y + 1);
+      const isTop = y === h - 1;
+      const type = isTop ? topType[c.x][c.z] : (y === 0 ? "stone" : "dirt");
+      drawCube(p.sx, p.sy, COLORS[type], isTop && type === "ore");
+    }
+    // seed sprout
+    const sd = seeds.find(s => s.x === c.x && s.z === c.z);
+    if (sd) {
+      const p = iso(c.x, c.z, h);
+      const grow = 1 - sd.t / 360;
+      ctx.strokeStyle = "#2c6b36"; ctx.lineWidth = 3; ctx.lineCap = "round";
+      ctx.beginPath(); ctx.moveTo(p.sx, p.sy - 2); ctx.lineTo(p.sx, p.sy - 6 - grow * 12); ctx.stroke();
+      ctx.fillStyle = "#5cc46a";
+      ctx.beginPath(); ctx.ellipse(p.sx - 5, p.sy - 8 - grow * 12, 6, 3.4, -0.5, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(p.sx + 5, p.sy - 8 - grow * 12, 6, 3.4, 0.5, 0, 7); ctx.fill();
+    }
+    // target highlight
+    if (state === "play" && c.x === tc.x && c.z === tc.z) {
+      const p = iso(c.x, c.z, h);
+      ctx.strokeStyle = "#ffd166"; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.moveTo(p.sx, p.sy - TILE_H / 2); ctx.lineTo(p.sx + TILE_W / 2, p.sy); ctx.lineTo(p.sx, p.sy + TILE_H / 2); ctx.lineTo(p.sx - TILE_W / 2, p.sy); ctx.closePath(); ctx.stroke();
+    }
+  }
+  // player (little sprout explorer)
+  if (state !== "lose" || SHOT === "lose") {
+    const ph = inBounds(player.x, player.z) ? height[player.x][player.z] : 0;
+    const p = iso(player.dx, player.dz, Math.max(ph, 1));
+    const hopY = player.hop > 0 ? -Math.sin((8 - player.hop) / 8 * Math.PI) * 7 : 0;
+    const px = p.sx, py = p.sy + hopY;
+    ctx.fillStyle = "rgba(0,0,0,.22)"; ctx.beginPath(); ctx.ellipse(px, p.sy + 4, 13, 5, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = "#f4a261"; ctx.beginPath(); ctx.ellipse(px, py - 12, 10, 12, 0, 0, 7); ctx.fill(); // body
+    ctx.fillStyle = "#ffe3c2"; ctx.beginPath(); ctx.arc(px, py - 28, 9, 0, 7); ctx.fill(); // head
+    ctx.fillStyle = "#2c6b36"; ctx.beginPath(); ctx.ellipse(px - 4, py - 38, 6, 3.2, -0.5, 0, 7); ctx.fill(); // leaf hat
+    ctx.beginPath(); ctx.ellipse(px + 4, py - 38, 6, 3.2, 0.5, 0, 7); ctx.fill();
+    ctx.fillStyle = "#22374d"; ctx.beginPath(); ctx.arc(px - 3, py - 28, 1.7, 0, 7); ctx.arc(px + 3, py - 28, 1.7, 0, 7); ctx.fill();
+    ctx.strokeStyle = "#22374d"; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(px, py - 24, 3.4, 0.3, 2.8); ctx.stroke();
+  }
+  // particles
+  for (const p of particles) { ctx.globalAlpha = Math.min(1, p.life / 20); ctx.fillStyle = p.color; ctx.fillRect(p.x - 2.5, p.y - 2.5, 5, 5); }
+  ctx.globalAlpha = 1;
+  // hotbar
+  if (state === "play" || state === "title") {
+    const bw = 52, x0 = W / 2 - (bw * 5 + 16) / 2, y0 = H - 62;
+    TYPES.forEach((t, i) => {
+      const x = x0 + i * (bw + 4);
+      ctx.fillStyle = i === selected ? "rgba(255,209,102,.9)" : "rgba(20,40,60,.55)";
+      ctx.beginPath(); ctx.roundRect(x, y0, bw, 46, 8); ctx.fill();
+      ctx.fillStyle = COLORS[t][0]; ctx.beginPath(); ctx.roundRect(x + 8, y0 + 6, 36, 18, 4); ctx.fill();
+      ctx.fillStyle = i === selected ? "#3d1e02" : "#eef7ff"; ctx.font = "bold 12px sans-serif"; ctx.textAlign = "center";
+      ctx.fillText((i + 1) + " " + t + " ×" + inv[t], x + bw / 2, y0 + 39);
+    });
+  }
+  // message
+  if (msgT > 0 && msg) {
+    ctx.font = "bold 17px sans-serif"; ctx.textAlign = "center";
+    ctx.fillStyle = "rgba(20,40,60,.6)";
+    const w = ctx.measureText(msg).width + 28;
+    ctx.beginPath(); ctx.roundRect(W / 2 - w / 2, 52, w, 32, 16); ctx.fill();
+    ctx.fillStyle = "#ffd166"; ctx.fillText(msg, W / 2, 74);
+  }
+  // crumble countdown hint
+  if (state === "play" && crumbleT < 180) {
+    ctx.fillStyle = "rgba(180,30,30,.9)"; ctx.font = "bold 15px sans-serif"; ctx.textAlign = "center";
+    ctx.fillText("⚠ Edge crumbles in " + Math.ceil(crumbleT / 60) + "s — keep building inward!", W / 2, 104);
+  }
+}
+function render() {
+  ctx.save();
+  if (shake > 0) { ctx.translate(rr(-shake, shake) * 0.4, rr(-shake, shake) * 0.3); shake--; }
+  drawWorld();
+  ctx.restore();
+}
+function loop() { update(); render(); requestAnimationFrame(loop); }
+
+// ---------- screenshot states (deterministic, still the real game) ----------
+if (SHOT === "title" || SHOT === "start") {
+  state = "title";
+} else if (SHOT === "play") {
+  reset(); state = "play"; crystals = 5; score = 640; mined = 18; placed = 9; timeLeft = 163;
+  document.getElementById("overlay").classList.add("hidden");
+  player.x = 7; player.z = 5; player.dx = 7; player.dz = 5; facing = { x: 1, z: 0 };
+  seeds = [{ x: 8, z: 5, t: 150 }, { x: 6, z: 8, t: 300 }];
+  inv = { grass: 8, dirt: 9, stone: 5, sand: 3, wood: 6 }; selected = 2;
+  say("🌿 A seed grew into a new block! +15");
+  updateHud();
+} else if (SHOT === "win" || SHOT === "lose" || SHOT === "end") {
+  reset(); crystals = SHOT === "win" ? 8 : 5; score = SHOT === "win" ? 1240 : 640; mined = 24; placed = 12; timeLeft = SHOT === "win" ? 97 : 0;
+  endGame(SHOT === "win" ? "win" : "lose", "time");
+}
+loop();
+</script>
+</body>
+</html>
