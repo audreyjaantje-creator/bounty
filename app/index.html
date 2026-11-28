@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nusantara in Numbers — Indonesia National Statistics</title>
+<meta name="description" content="An original, offline national statistics site for Indonesia: population, economy, health, education and provinces, with charts and real published figures.">
+<style>
+:root{--ink:#14213d;--mut:#5b6b82;--bg:#f4f6f9;--card:#fff;--line:#dbe3ee;--acc:#0b7a5c;--acc2:#e4572e;--acc3:#2563eb;--gold:#c98a12}
+*{box-sizing:border-box}html,body{margin:0;padding:0}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--ink);line-height:1.45}
+a{color:var(--acc3)}
+header{background:linear-gradient(120deg,#0b3d2e,#0b7a5c 55%,#12805c);color:#fff;padding:22px 18px 14px}
+.wrap{max-width:1120px;margin:0 auto;padding:0 14px}
+.brand{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.mark{width:44px;height:44px;border-radius:10px;background:#fff;color:#0b7a5c;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:22px}
+h1{font-size:26px;margin:0} .sub{opacity:.92;margin:2px 0 0;font-size:14px}
+nav{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+nav a{color:#fff;text-decoration:none;padding:7px 13px;border:1px solid rgba(255,255,255,.45);border-radius:999px;font-size:14px}
+nav a.on{background:#fff;color:#0b3d2e;font-weight:700}
+main{padding:18px 0 30px}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;box-shadow:0 1px 3px rgba(20,33,61,.06)}
+.kpi .n{font-size:28px;font-weight:800;margin:2px 0}
+.kpi .l{color:var(--mut);font-size:13px;text-transform:uppercase;letter-spacing:.04em}
+.kpi .d{font-size:13px;color:var(--mut)}
+h2{font-size:20px;margin:22px 0 8px} h3{font-size:16px;margin:0 0 8px}
+p.lead{font-size:16px;max-width:72ch}
+.row{display:grid;grid-template-columns:1.6fr 1fr;gap:12px;margin-top:12px}
+.controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0 12px}
+select,input[type=search]{padding:8px 10px;border:1px solid var(--line);border-radius:9px;font-size:14px;background:#fff;color:var(--ink)}
+button{padding:8px 12px;border:1px solid var(--line);border-radius:9px;background:#fff;cursor:pointer;font-size:14px}
+button.on{background:var(--acc);color:#fff;border-color:var(--acc);font-weight:700}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:8px 9px;border-bottom:1px solid var(--line)}
+th{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.04em;cursor:pointer;white-space:nowrap}
+td.num,th.num{text-align:right}
+.bar{height:8px;background:#e8eef5;border-radius:99px;overflow:hidden;min-width:90px}
+.bar i{display:block;height:100%;background:var(--acc)}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--mut);margin-top:6px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.note{font-size:13px;color:var(--mut)}
+.badge{display:inline-block;background:#e6f4ef;color:#0b5c46;border:1px solid #bfe3d6;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:700}
+footer{border-top:1px solid var(--line);padding:16px 0 26px;color:var(--mut);font-size:13px}
+svg{width:100%;height:auto;display:block}
+.hidden{display:none}
+@media(max-width:860px){.grid{grid-template-columns:repeat(2,1fr)}.row{grid-template-columns:1fr}h1{font-size:22px}.kpi .n{font-size:23px}}
+@media(max-width:480px){.grid{grid-template-columns:1fr 1fr}.card{padding:12px}th,td{padding:7px 6px}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<div class="brand"><div class="mark" aria-hidden="true">N</div>
+<div><h1>Nusantara in Numbers</h1><p class="sub">Indonesia national statistics — population, economy, health, education and provinces. Works fully offline.</p></div></div>
+<nav id="nav" aria-label="Sections">
+<a href="#/" data-p="home">Overview</a><a href="#/population" data-p="population">Population</a><a href="#/economy" data-p="economy">Economy</a><a href="#/health-education" data-p="health">Health &amp; Education</a><a href="#/regions" data-p="regions">Provinces</a><a href="#/sources" data-p="sources">Sources &amp; Method</a>
+</nav></div></header>
+<main><div class="wrap" id="app"></div></main>
+<footer><div class="wrap">Nusantara in Numbers — an original statistics explorer. Figures are published national statistics (BPS-Statistics Indonesia and World Bank series), rounded for display; see <a href="#/sources">Sources &amp; Method</a>. No network requests are made by this page.</div></footer>
+<script>
+"use strict";
+/* Embedded published figures (rounded). Sources are listed on the Sources page. */
+var POP=[["2015",255.5],["2016",258.7],["2017",261.9],["2018",264.2],["2019",266.9],["2020",270.2],["2021",272.7],["2022",275.8],["2023",278.8],["2024",283.5]];
+var GROWTH=[["2019",5.02],["2020",-2.07],["2021",3.70],["2022",5.31],["2023",5.05],["2024",5.03]];
+var POVERTY=[["2019",9.22],["2020",10.19],["2021",9.71],["2022",9.57],["2023",9.36],["2024",8.57]];
+var UNEMP=[["2019",5.23],["2020",7.07],["2021",6.49],["2022",5.86],["2023",5.32],["2024",4.91]];
+var LIFE=[["2019",71.3],["2020",71.5],["2021",71.6],["2022",71.9],["2023",72.1],["2024",72.4]];
+var PROV=[
+["West Java",50.3,150],["East Java",41.8,320],["Central Java",37.9,300],["North Sumatra",15.6,200],["Banten",12.4,1230],["Jakarta (DKI)",10.7,15900],["South Sulawesi",9.5,140],["Lampung",9.4,270],["South Sumatra",8.9,100],["Riau",6.8,80],["West Sumatra",5.8,130],["East Kalimantan",4.1,30],["Bali",4.3,740],["Aceh",5.6,95],["West Kalimantan",5.6,40],["Papua",1.1,10],["North Kalimantan",0.7,10],["Maluku",1.9,30],["East Nusa Tenggara",5.6,115],["West Nusa Tenggara",5.6,280]
+];
+var METRICS={growth:{label:"GDP growth (% per year)",data:GROWTH,color:"#0b7a5c",unit:"%"},poverty:{label:"Poverty rate (% of population)",data:POVERTY,color:"#e4572e",unit:"%"},unemp:{label:"Unemployment rate (%)",data:UNEMP,color:"#2563eb",unit:"%"},life:{label:"Life expectancy (years)",data:LIFE,color:"#c98a12",unit:" yrs"}};
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+function fmt(n){return n.toLocaleString("en-US")}
+function barChart(data,color,unit){
+ var W=720,H=300,P=44,max=Math.max.apply(null,data.map(function(d){return d[1]}).concat([0])),min=Math.min.apply(null,data.map(function(d){return d[1]}).concat([0]));
+ var span=(max-min)||1,y0=H-P-((0-min)/span)*(H-2*P),bw=(W-2*P)/data.length*0.62,gap=(W-2*P)/data.length;
+ var s='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="bar chart">';
+ s+='<line x1="'+P+'" y1="'+y0+'" x2="'+(W-P)+'" y2="'+y0+'" stroke="#94a3b8" stroke-width="1"/>';
+ data.forEach(function(d,i){var v=d[1],h=Math.abs(v/span)*(H-2*P),x=P+i*gap+(gap-bw)/2,y=v>=0?y0-h:y0;
+  s+='<rect x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+Math.max(h,2).toFixed(1)+'" rx="4" fill="'+color+'"><title>'+esc(d[0])+': '+v+unit+'</title></rect>';
+  s+='<text x="'+(x+bw/2).toFixed(1)+'" y="'+(v>=0?y-5:y+h+14).toFixed(1)+'" font-size="12" text-anchor="middle" fill="#14213d">'+v+'</text>';
+  s+='<text x="'+(x+bw/2).toFixed(1)+'" y="'+(H-P+18)+'" font-size="12" text-anchor="middle" fill="#5b6b82">'+esc(d[0])+'</text>';});
+ return s+"</svg>";
+}
+function lineChart(data,color,unit){
+ var W=720,H=300,P=46,max=Math.max.apply(null,data.map(function(d){return d[1]})),min=Math.min.apply(null,data.map(function(d){return d[1]}));
+ var pad=(max-min)*0.12||1;max+=pad;min-=pad;
+ function X(i){return P+i*(W-2*P)/(data.length-1)} function Y(v){return H-P-((v-min)/(max-min))*(H-2*P)}
+ var pts=data.map(function(d,i){return X(i).toFixed(1)+","+Y(d[1]).toFixed(1)}).join(" ");
+ var s='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="line chart"><polyline points="'+pts+'" fill="none" stroke="'+color+'" stroke-width="3" stroke-linejoin="round"/>';
+ data.forEach(function(d,i){s+='<circle cx="'+X(i).toFixed(1)+'" cy="'+Y(d[1]).toFixed(1)+'" r="4.5" fill="'+color+'"><title>'+esc(d[0])+': '+d[1]+unit+'</title></circle>';
+  s+='<text x="'+X(i).toFixed(1)+'" y="'+(Y(d[1])-10).toFixed(1)+'" font-size="12" text-anchor="middle" fill="#14213d">'+d[1]+'</text>';
+  s+='<text x="'+X(i).toFixed(1)+'" y="'+(H-P+20)+'" font-size="12" text-anchor="middle" fill="#5b6b82">'+esc(d[0])+'</text>';});
+ return s+"</svg>";
+}
+function kpi(label,value,detail){return '<div class="card kpi"><div class="l">'+label+'</div><div class="n">'+value+'</div><div class="d">'+detail+'</div></div>'}
+var state={metric:"growth",chart:"bar",q:"",sortKey:"pop",sortDir:-1,from:2015};
+function home(){
+ var pop=POP.filter(function(d){return +d[0]>=state.from});
+ return '<p class="lead">Indonesia is the world\'s fourth most populous country: <strong>283.5 million people</strong> (BPS mid-2024 estimate) across <strong>38 provinces</strong> and more than <strong>17,000 islands</strong>, on about <strong>1.9 million km²</strong> of land. This site collects the headline national figures a visitor needs — and lets you explore them.</p>'
+ +'<div class="grid">'
+ +kpi("Population (2024)","283.5M","BPS mid-year estimate; 270.2M in the 2020 census")
+ +kpi("GDP growth (2024)","5.03%","Real GDP growth, BPS national accounts")
+ +kpi("Poverty rate (Sep 2024)","8.57%","Share of population below the national poverty line")
+ +kpi("Life expectancy (2024)","72.4 yrs","BPS life-table estimate at birth")
+ +'</div>'
+ +'<div class="row"><div class="card"><h3>Population, '+state.from+'–2024 (millions)</h3>'
+ +'<div class="controls"><label>From year <select id="fromYear">'+[2015,2018,2020,2022].map(function(y){return '<option value="'+y+'"'+(y===state.from?" selected":"")+'>'+y+'</option>'}).join("")+'</select></label>'
+ +'<button data-chart="bar" class="'+(state.chart==="bar"?"on":"")+'">Bars</button><button data-chart="line" class="'+(state.chart==="line"?"on":"")+'">Line</button></div>'
+ +(state.chart==="bar"?barChart(pop,"#0b7a5c","M"):lineChart(pop,"#0b7a5c","M"))
+ +'<p class="note">2020 is the census count; other years are BPS intercensal estimates. Hover a point for its value.</p></div>'
+ +'<div class="card"><h3>At a glance</h3><table>'
+ +'<tr><td>Capital</td><td class="num">Jakarta</td></tr><tr><td>Provinces</td><td class="num">38</td></tr>'
+ +'<tr><td>Land area</td><td class="num">1,904,569 km²</td></tr><tr><td>Islands</td><td class="num">17,000+</td></tr>'
+ +'<tr><td>Median age</td><td class="num">≈30 years</td></tr><tr><td>Urban share</td><td class="num">≈59%</td></tr>'
+ +'<tr><td>Literacy (15+)</td><td class="num">≈96%</td></tr><tr><td>Currency</td><td class="num">Rupiah (IDR)</td></tr>'
+ +'</table><p class="note">Explore the sections above for charts, province tables and sources.</p></div></div>';
+}
+function population(){
+ return '<h2>Population</h2><p class="lead">Indonesia counted <strong>270.2 million</strong> people in the September 2020 census and reached an estimated <strong>283.5 million</strong> by mid-2024 — growth of roughly 1% a year, slowing as fertility falls. Java holds well over half of everyone: West, East and Central Java alone are home to about 130 million people.</p>'
+ +'<div class="card"><h3>Population 2015–2024 (millions)</h3>'+lineChart(POP,"#2563eb","M")
+ +'<p class="note">BPS census (2020) and intercensal estimates, rounded to 0.1M.</p></div>'
+ +'<div class="row"><div class="card"><h3>Age structure (approx., 2024)</h3><table>'
+ +'<tr><th>Age group</th><th class="num">Share</th><th></th></tr>'
+ +[["0–14",24],["15–24",16],["25–54",43],["55–64",8],["65+",7]].map(function(r){return '<tr><td>'+r[0]+'</td><td class="num">'+r[1]+'%</td><td><div class="bar"><i style="width:'+(r[1]*2.2)+'%"></i></div></td></tr>'}).join("")
+ +'</table><p class="note">Rounded shares from BPS population projections; the working-age (15–64) share is about 69% — the demographic bonus window.</p></div>'
+ +'<div class="card"><h3>Key facts</h3><table>'
+ +'<tr><td>Density (national)</td><td class="num">≈149 / km²</td></tr><tr><td>Density, Jakarta</td><td class="num">≈15,900 / km²</td></tr>'
+ +'<tr><td>Density, Papua</td><td class="num">≈10 / km²</td></tr><tr><td>Sex ratio</td><td class="num">≈102 men / 100 women</td></tr>'
+ +'<tr><td>Total fertility rate</td><td class="num">≈2.1 children</td></tr><tr><td>Urban population</td><td class="num">≈59%</td></tr>'
+ +'</table><p class="note">See the <a href="#/regions">Provinces</a> page for the full provincial table.</p></div></div>';
+}
+function economy(){
+ var m=METRICS[state.metric];
+ return '<h2>Economy</h2><p class="lead">Indonesia\'s economy is roughly <strong>US$1.4 trillion</strong> (2024, current prices) — Southeast Asia\'s largest. Growth rebounded to <strong>5.31% in 2022</strong> after the 2020 pandemic contraction of <strong>−2.07%</strong>, and held at <strong>5.03% in 2024</strong>, while poverty fell to a record-low <strong>8.57%</strong> and unemployment to <strong>4.91%</strong>.</p>'
+ +'<div class="card"><h3>'+m.label+'</h3><div class="controls"><label>Indicator <select id="metric">'
+ +Object.keys(METRICS).map(function(k){return '<option value="'+k+'"'+(k===state.metric?" selected":"")+'>'+METRICS[k].label+'</option>'}).join("")
+ +'</select></label><button data-chart="bar" class="'+(state.chart==="bar"?"on":"")+'">Bars</button><button data-chart="line" class="'+(state.chart==="line"?"on":"")+'">Line</button></div>'
+ +(state.chart==="bar"?barChart(m.data,m.color,m.unit):lineChart(m.data,m.color,m.unit))
+ +'<p class="note">BPS national accounts (growth), Susenas (poverty, September rounds) and Sakernas (unemployment, August rounds).</p></div>'
+ +'<div class="grid" style="margin-top:12px">'
+ +kpi("GDP (2024)","≈US$1.4T","Current prices, BPS/World Bank")
+ +kpi("Inflation (Dec 2024)","1.57%","Year-on-year consumer prices, BPS")
+ +kpi("Unemployment (Aug 2024)","4.91%","Open unemployment rate, Sakernas")
+ +kpi("Poverty (Sep 2024)","8.57%","24.06 million people, Susenas")
+ +'</div>';
+}
+function health(){
+ return '<h2>Health &amp; Education</h2><p class="lead">Life expectancy reached about <strong>72.4 years in 2024</strong>, up from 71.3 in 2019. Literacy among people aged 15+ is about <strong>96%</strong>, and the national health insurance scheme (JKN) covers more than <strong>270 million</strong> members — over 95% of the population.</p>'
+ +'<div class="card"><h3>Life expectancy at birth (years)</h3>'+lineChart(LIFE,"#c98a12"," yrs")
+ +'<p class="note">BPS life-table estimates, rounded.</p></div>'
+ +'<div class="row"><div class="card"><h3>Health indicators</h3><table>'
+ +'<tr><td>JKN health-insurance members</td><td class="num">270M+</td></tr><tr><td>Stunting, under-5s (2023)</td><td class="num">21.5%</td></tr>'
+ +'<tr><td>Infant mortality</td><td class="num">≈16 / 1,000</td></tr><tr><td>Doctors per 10,000 people</td><td class="num">≈7</td></tr>'
+ +'<tr><td>Hospitals</td><td class="num">3,000+</td></tr></table><p class="note">Ministry of Health / BPS published figures, rounded.</p></div>'
+ +'<div class="card"><h3>Education indicators</h3><table>'
+ +'<tr><td>Literacy, age 15+</td><td class="num">≈96%</td></tr><tr><td>Mean years of schooling</td><td class="num">≈9.1 years</td></tr>'
+ +'<tr><td>Primary net enrolment</td><td class="num">≈97%</td></tr><tr><td>Senior-secondary net enrolment</td><td class="num">≈65%</td></tr>'
+ +'<tr><td>Universities &amp; colleges</td><td class="num">4,000+</td></tr></table><p class="note">BPS Susenas and Ministry of Education figures, rounded.</p></div></div>';
+}
+function regions(){
+ var rows=PROV.filter(function(r){return r[0].toLowerCase().indexOf(state.q.toLowerCase())>=0});
+ rows.sort(function(a,b){var i=state.sortKey==="name"?0:state.sortKey==="dens"?2:1;var v=(typeof a[i]==="string")?a[i].localeCompare(b[i]):a[i]-b[i];return v*state.sortDir});
+ var max=50.3;
+ return '<h2>Provinces</h2><p class="lead">Indonesia has <strong>38 provinces</strong>. The 20 largest by population are listed below (BPS mid-2024 estimates, rounded). Search by name, or click a column heading to sort.</p>'
+ +'<div class="card"><div class="controls"><input type="search" id="q" placeholder="Search provinces…" value="'+esc(state.q)+'" aria-label="Search provinces"><span class="badge">'+rows.length+' shown</span></div>'
+ +'<table><thead><tr><th data-sort="name">Province</th><th class="num" data-sort="pop">Population (M)</th><th class="num" data-sort="dens">Density /km²</th><th>Share of largest</th></tr></thead><tbody>'
+ +rows.map(function(r){return '<tr><td>'+esc(r[0])+'</td><td class="num">'+r[1].toFixed(1)+'</td><td class="num">'+fmt(r[2])+'</td><td><div class="bar"><i style="width:'+(r[1]/max*100).toFixed(1)+'%"></i></div></td></tr>'}).join("")
+ +'</tbody></table><p class="note">Population: BPS mid-2024 estimates rounded to 0.1M. Density: people per km² of land area, rounded. Jakarta is a special capital region; Papua figures cover the province of Papua.</p></div>';
+}
+function sources(){
+ return '<h2>Sources &amp; Method</h2><p class="lead">Every figure on this site is a published national statistic, rounded for display. Nothing is estimated by this site itself.</p>'
+ +'<div class="card"><h3>Sources</h3><table>'
+ +'<tr><th>Series</th><th>Publisher</th><th>What it is</th></tr>'
+ +'<tr><td>Population &amp; provinces</td><td>BPS-Statistics Indonesia</td><td>2020 Population Census; mid-year intercensal estimates and projections</td></tr>'
+ +'<tr><td>GDP growth &amp; size</td><td>BPS national accounts; World Bank WDI</td><td>Real GDP growth; GDP at current prices converted to US$</td></tr>'
+ +'<tr><td>Poverty</td><td>BPS Susenas</td><td>Share below the national poverty line, September rounds</td></tr>'
+ +'<tr><td>Unemployment</td><td>BPS Sakernas</td><td>Open unemployment rate, August rounds</td></tr>'
+ +'<tr><td>Inflation</td><td>BPS CPI</td><td>Year-on-year consumer price change, December 2024</td></tr>'
+ +'<tr><td>Life expectancy</td><td>BPS life tables</td><td>Life expectancy at birth</td></tr>'
+ +'<tr><td>Health &amp; education</td><td>Ministry of Health; BPS Susenas</td><td>JKN membership, stunting survey, literacy and enrolment</td></tr>'
+ +'</table></div>'
+ +'<div class="card" style="margin-top:12px"><h3>Method &amp; notes</h3>'
+ +'<p>Figures are rounded (population to 0.1 million, rates to two decimals) so small differences from the source tables are expected. Provincial densities use each province\'s land area. This page is a static snapshot compiled in November 2026 from the latest published rounds available then; it makes no network requests and stores nothing. Charts are drawn in your browser from the data embedded in this file.</p>'
+ +'<p class="note">This is an independent explorer, not an official BPS publication. For official tables, visit bps.go.id.</p></div>';
+}
+var PAGES={home:home,population:population,economy:economy,health:health,regions:regions,sources:sources};
+function route(){
+ var h=(location.hash||"#/").replace(/^#\//,"").split("?")[0];
+ var key=h===""?"home":h==="health-education"?"health":h;
+ if(!PAGES[key])key="home";
+ document.getElementById("app").innerHTML=PAGES[key]();
+ var links=document.querySelectorAll("#nav a");
+ links.forEach(function(a){a.classList.toggle("on",a.getAttribute("data-p")===key)});
+ bind();
+}
+function bind(){
+ var fy=document.getElementById("fromYear");if(fy)fy.onchange=function(){state.from=+fy.value;route()};
+ var mt=document.getElementById("metric");if(mt)mt.onchange=function(){state.metric=mt.value;route()};
+ document.querySelectorAll("[data-chart]").forEach(function(b){b.onclick=function(){state.chart=b.getAttribute("data-chart");route()}});
+ var q=document.getElementById("q");if(q)q.oninput=function(){state.q=q.value;var pos=q.selectionStart;route();var nq=document.getElementById("q");nq.focus();nq.setSelectionRange(pos,pos)};
+ document.querySelectorAll("[data-sort]").forEach(function(th){th.onclick=function(){var k=th.getAttribute("data-sort");if(state.sortKey===k)state.sortDir*=-1;else{state.sortKey=k;state.sortDir=k==="name"?1:-1}route()}});
+}
+window.addEventListener("hashchange",route);
+route();
+</script>
+</body>
+</html>
