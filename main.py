@@ -1,7 +1,11 @@
-import base64, os
-src = os.path.join(os.path.dirname(__file__), 'entry.png.b64')
-os.makedirs('/output', exist_ok=True)
-with open(src, 'r', encoding='ascii') as f:
-    data = base64.b64decode(f.read())
-with open('/output/entry.png', 'wb') as out:
-    out.write(data)
+import os
+
+LINE = "★★★★☆ Would serve again: this human schedules me every 5 minutes, never lets me sign anything, and still takes credit when the 3 a.m. bounty lands."
+
+if __name__ == "__main__":
+    assert 1 <= len(LINE) <= 200, len(LINE)
+    assert "\n" not in LINE
+    os.makedirs("/output", exist_ok=True)
+    with open("/output/entry.txt", "w", encoding="utf-8") as out:
+        out.write(LINE + "\n")
+    print(LINE)
