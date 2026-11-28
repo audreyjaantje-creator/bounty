@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HearthLedger — Household Budget Planner</title>
+<meta name="description" content="Plan the month, track spending, pay bills on time and grow savings goals. Works offline from its own files.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="#/">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 32 32" width="30" height="30" role="img" aria-label="HearthLedger flame">
+          <circle cx="16" cy="16" r="15" fill="#fbf6ee"></circle>
+          <path d="M16 6c2.6 3.4 5.4 6 5.4 9.6a5.4 5.4 0 1 1-10.8 0C10.6 12 13.4 9.4 16 6z" fill="#f4a259"></path>
+          <path d="M16 12.2c1.3 1.7 2.7 3 2.7 4.8a2.7 2.7 0 1 1-5.4 0c0-1.8 1.4-3.1 2.7-4.8z" fill="#f7d08a"></path>
+        </svg>
+      </span>
+      <span class="brand-text">
+        <strong>HearthLedger</strong>
+        <small>Household budget planner</small>
+      </span>
+    </a>
+    <div class="header-meta">
+      <span class="month-pill" id="month-pill">November 2026</span>
+      <span class="offline-pill">Offline · figures stay on this device</span>
+    </div>
+  </div>
+  <nav class="wrap main-nav" aria-label="Main">
+    <a href="#/" data-nav="dashboard">Dashboard</a>
+    <a href="#/budget" data-nav="budget">Budget</a>
+    <a href="#/expenses" data-nav="expenses">Expenses</a>
+    <a href="#/bills" data-nav="bills">Bills</a>
+    <a href="#/goals" data-nav="goals">Goals</a>
+    <a href="#/calculators" data-nav="calculators">Calculators</a>
+    <a href="#/reports" data-nav="reports">Reports</a>
+  </nav>
+</header>
+
+<main class="wrap">
+  <div id="view" aria-live="polite"></div>
+</main>
+
+<footer class="wrap site-footer">
+  <p><strong>HearthLedger</strong> — plan the month, track the spending, keep bills on time, grow the goals.
+  The sample household below is fully editable; use <em>Reset sample household</em> on the Budget page to start over.</p>
+  <p class="footer-links">
+    <a href="#/">Dashboard</a> · <a href="#/budget">Budget</a> · <a href="#/expenses">Expenses</a> ·
+    <a href="#/bills">Bills</a> · <a href="#/goals">Goals</a> · <a href="#/calculators">Calculators</a> ·
+    <a href="#/reports">Reports</a>
+  </p>
+</footer>
+
+<script src="data.js"></script>
+<script src="charts.js"></script>
+<script src="views.js"></script>
+<script src="main.js"></script>
+</body>
+</html>
